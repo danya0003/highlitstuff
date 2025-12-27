@@ -1,0 +1,474 @@
+import discord
+from discord.ext import commands, tasks
+import random
+import asyncio
+from datetime import datetime
+import os
+from flask import Flask
+from threading import Thread
+
+# Flask для веб-сервера
+app = Flask('')
+
+@app.route('/')
+def home():
+    return "✅ Tuff Highlights Bot Active"
+
+def run():
+    app.run(host='0.0.0.0', port=8080)
+
+def keep_alive():
+    t = Thread(target=run)
+    t.start()
+
+keep_alive()
+
+# ========== БОТ ==========
+TOKEN = os.environ.get('MTQ1NDM4MDYxMTQzNDMxNTg0OQ.Gmvnur.2Tmde09KW2G7wNlzMh84abLgMQHyt0quCcAyFA') or 'yourtoken'
+
+intents = discord.Intents.default()
+intents.message_content = True
+
+bot = commands.Bot(command_prefix='!', intents=intents, help_command=None)
+
+# Храним каналы
+target_channels = {}
+
+# Список питомцев с особыми ограничениями
+pets = [
+    "Chicleteira Noelteira",
+    "Chimnino",  # МАКСИМУМ 150M
+    "Mieteteira Bicicleteira",
+    "Money Money Puggy",
+    "Tacorita Bicicleta",
+    "Los 25",  # МАКСИМУМ 175M
+    "Esok Sekolah",
+    "Reinito Sleighito",  # МИНИМУМ 400M, МАКСИМУМ 4B
+    "La Grande Combinasion",
+    "Tang Tang Keletang",
+    "Nuclearo Dinossauro",
+    "Tictac Sahur",
+    "Los 67",
+    "Los Mobilis",
+    "Los Candies",
+    "Los Combinasionas",
+    "Los Burritos",
+    "La Ginger Sekolah",
+    "Los Chicleteiras",
+    "Los Jolly Combinasionas",
+    "Los Spooky Combinasionas",
+    "Los Planitos",
+    "Spaghetti Tualetti",
+    "Ketchuru and Musturu",
+    "Swag Soda",
+    "Los Puggies",
+    "La Secret Combinasion",
+    "La Jolly Grande",
+    "La Spooky Grande",
+    "Garama and Madundung",
+    "Ketupat Kepat",
+    "Fragrama and Chocrama",
+    "Capitano Moby",
+    "Orcaledon",
+    "Eviledon",
+    "Burguro And Fryuro",
+    "Swaggy Bros",
+    "W or L",
+    "Lavadorito Spinito",
+    "Las Sis",
+    "67"
+]
+
+def is_admin():
+    """Декоратор для проверки прав администратора"""
+    async def predicate(ctx):
+        return ctx.author.guild_permissions.administrator
+    return commands.check(predicate)
+
+@bot.event
+async def on_ready():
+    print(f'✅ Бот {bot.user} запущен!')
+    print(f'📊 Серверов: {len(bot.guilds)}')
+    
+    # Запускаем авто-отправку с РАЗНЫМИ интервалами
+    if not auto_highlights.is_running():
+        auto_highlights.start()
+    
+    # Статус - tuff hub on top
+    await bot.change_presence(activity=discord.Activity(
+        type=discord.ActivityType.watching,
+        name="tuff hub on top"
+    ))
+
+@bot.command()
+@is_admin()
+async def sc(ctx):
+    """Установить текущий канал для highlights (ТОЛЬКО АДМИН)"""
+    target_channels[ctx.guild.id] = ctx.channel.id
+    
+    embed = discord.Embed(
+        title="✅ Канал установлен",
+        description=(
+            f"Highlights будут отправляться в этот канал\n"
+            f"**Интервалы:** 2-5 секунд (рандомно)\n"
+            f"**Ограничения:**\n"
+            f"• Chimnino: max 150M\n"
+            f"• Los 25: max 175M\n"
+            f"• Reinito Sleighito: min 400M, max 4B"
+        ),
+        color=discord.Color.green()
+    )
+    embed.set_footer(text="kerlev hub on top • Только администраторы")
+    await ctx.send(embed=embed)
+    print(f"📝 Установлен канал: {ctx.channel.name}")
+
+@sc.error
+async def sc_error(ctx, error):
+    if isinstance(error, commands.CheckFailure):
+        embed = discord.Embed(
+            title="❌ Доступ запрещен",
+            description="Эта команда доступна только для **администраторов сервера**.",
+            color=discord.Color.red()
+        )
+        embed.set_footer(text="kerlev hub on top • Только администраторы")
+        await ctx.send(embed=embed)
+
+@bot.command()
+@is_admin()
+async def hl(ctx):
+    """Тестовый highlight (ТОЛЬКО АДМИН)"""
+    if ctx.guild.id not in target_channels:
+        embed = discord.Embed(
+            title="❌ Ошибка",
+            description="Сначала установи канал: `!sc`",
+            color=discord.Color.red()
+        )
+        embed.set_footer(text="kerlev hub on top • Только администраторы")
+        await ctx.send(embed=embed)
+        return
+    
+    channel_id = target_channels[ctx.guild.id]
+    channel = bot.get_channel(channel_id)
+    
+    if not channel:
+        embed = discord.Embed(
+            title="❌ Ошибка",
+            description="Канал не найден. Снова `!sc`",
+            color=discord.Color.red()
+        )
+        embed.set_footer(text="kerlev hub on top • Только администраторы")
+        await ctx.send(embed=embed)
+        return
+    
+    # Создаем highlight
+    pet = random.choice(pets)
+    earnings = generate_earnings(pet)
+    
+    # Отправляем
+    highlight_embed = create_highlight_embed(pet, earnings)
+    await channel.send(embed=highlight_embed)
+    
+    embed = discord.Embed(
+        title="✅ Highlight отправлен",
+        color=discord.Color.green()
+    )
+    embed.set_footer(text="kerlev hub on top • Только администраторы")
+    await ctx.send(embed=embed)
+
+@hl.error
+async def hl_error(ctx, error):
+    if isinstance(error, commands.CheckFailure):
+        embed = discord.Embed(
+            title="❌ Доступ запрещен",
+            description="Эта команда доступна только для **администраторов сервера**.",
+            color=discord.Color.red()
+        )
+        embed.set_footer(text="kerlev hub on top • Только администраторы")
+        await ctx.send(embed=embed)
+
+# Автоматическая отправка с РАЗНЫМИ интервалами
+@tasks.loop(seconds=1)  # Проверяем каждую секунду
+async def auto_highlights():
+    try:
+        # Генерируем случайную задержку от 2 до 5 секунд
+        delay = random.uniform(2, 5)
+        await asyncio.sleep(delay)
+        
+        for guild_id, channel_id in list(target_channels.items()):
+            channel = bot.get_channel(channel_id)
+            if channel and channel.permissions_for(channel.guild.me).send_messages:
+                pet = random.choice(pets)
+                earnings = generate_earnings(pet)
+                
+                highlight_embed = create_highlight_embed(pet, earnings)
+                await channel.send(embed=highlight_embed)
+                
+                print(f"📤 Отправлен highlight в {channel.name} через {delay:.1f}с")
+    except Exception as e:
+        print(f"❌ Ошибка: {e}")
+
+@bot.command()
+@is_admin()
+async def helpme(ctx):
+    """Помощь (ТОЛЬКО АДМИН)"""
+    embed = discord.Embed(
+        title="📚 Команды бота (ТОЛЬКО ДЛЯ АДМИНИСТРАТОРОВ)",
+        description="Бот для автоматической отправки Highlights с РАЗНЫМИ интервалами",
+        color=discord.Color.blue()
+    )
+    embed.add_field(name="`!sc`", value="Установить этот канал для highlights", inline=False)
+    embed.add_field(name="`!hl`", value="Тестовый highlight", inline=False)
+    embed.add_field(name="`!helpme`", value="Эта справка", inline=False)
+    embed.add_field(name="`!stats`", value="Статистика", inline=False)
+    embed.add_field(name="`!intervals`", value="Информация об интервалах", inline=False)
+    embed.add_field(name="`!clear`", value="Очистить все каналы", inline=False)
+    embed.add_field(name="`!test`", value="Проверка работы бота", inline=False)
+    embed.add_field(name="`!petslist`", value="Список питомцев с ограничениями", inline=False)
+    embed.add_field(name="**Авто-отправка**", value="Рандомно каждые 2-5 секунд ⚡", inline=False)
+    embed.add_field(name="**Ограничения**", 
+                   value="• Chimnino: **max 150M**\n• Los 25: **max 175M**\n• Reinito Sleighito: **min 400M, max 4B**", 
+                   inline=False)
+    embed.set_footer(text="kerlev hub on top • Только администраторы")
+    await ctx.send(embed=embed)
+
+@helpme.error
+async def helpme_error(ctx, error):
+    if isinstance(error, commands.CheckFailure):
+        embed = discord.Embed(
+            title="❌ Доступ запрещен",
+            description="Эта команда доступна только для **администраторов сервера**.",
+            color=discord.Color.red()
+        )
+        embed.set_footer(text="kerlev hub on top • Только администраторы")
+        await ctx.send(embed=embed)
+
+@bot.command()
+@is_admin()
+async def intervals(ctx):
+    """Информация об интервалах (ТОЛЬКО АДМИН)"""
+    embed = discord.Embed(
+        title="⏱️ Интервалы отправки",
+        description="Бот отправляет highlights с РАЗНЫМИ интервалами",
+        color=discord.Color.purple()
+    )
+    embed.add_field(name="📊 Диапазон", value="```2 - 5 секунд```", inline=False)
+    embed.add_field(name="🎲 Тип", value="```Случайный (рандомный)```", inline=False)
+    embed.add_field(name="⚡ Примеры", value="```2.3с, 3.7с, 4.1с, 2.9с, 5.0с```", inline=False)
+    embed.add_field(name="📈 Частота", value="В среднем ~3.5 секунды между сообщениями", inline=False)
+    embed.set_footer(text="kerlev hub on top • Только администраторы")
+    await ctx.send(embed=embed)
+
+@bot.command()
+@is_admin()
+async def stats(ctx):
+    """Статистика (ТОЛЬКО АДМИН)"""
+    embed = discord.Embed(
+        title="📊 Статистика бота",
+        description=f"tuff hub on top",
+        color=discord.Color.gold()
+    )
+    embed.add_field(name="Серверов", value=str(len(bot.guilds)))
+    embed.add_field(name="Активных каналов", value=str(len(target_channels)))
+    embed.add_field(name="Питомцев в базе", value=str(len(pets)))
+    embed.add_field(name="Пинг", value=f"{round(bot.latency * 1000)}ms", inline=False)
+    
+    # Список настроенных каналов
+    if target_channels:
+        channels_list = ""
+        for guild_id, channel_id in target_channels.items():
+            guild = bot.get_guild(guild_id)
+            channel = bot.get_channel(channel_id)
+            if guild and channel:
+                channels_list += f"• {guild.name}: #{channel.name}\n"
+        
+        if channels_list:
+            embed.add_field(name="Настроенные каналы:", value=channels_list, inline=False)
+    
+    embed.set_footer(text="kerlev hub on top • Только администраторы")
+    await ctx.send(embed=embed)
+
+@bot.command()
+@is_admin()
+async def clear(ctx):
+    """Очистить все каналы (ТОЛЬКО АДМИН)"""
+    target_channels.clear()
+    embed = discord.Embed(
+        title="✅ Все каналы очищены",
+        description="Настройки каналов удалены со всех серверов",
+        color=discord.Color.green()
+    )
+    embed.set_footer(text="kerlev hub on top • Только администраторы")
+    await ctx.send(embed=embed)
+
+@clear.error
+async def clear_error(ctx, error):
+    if isinstance(error, commands.CheckFailure):
+        embed = discord.Embed(
+            title="❌ Доступ запрещен",
+            description="Эта команда доступна только для **администраторов сервера**.",
+            color=discord.Color.red()
+        )
+        embed.set_footer(text="kerlev hub on top • Только администраторы")
+        await ctx.send(embed=embed)
+
+@bot.command()
+@is_admin()
+async def test(ctx):
+    """Тест работы бота (ТОЛЬКО АДМИН)"""
+    embed = discord.Embed(
+        title="✅ Бот работает",
+        description=f"kerlev hub on top\nПинг: **{round(bot.latency * 1000)}ms**",
+        color=discord.Color.green()
+    )
+    embed.add_field(name="Статус", value="✅ Онлайн и активен")
+    embed.add_field(name="Каналов настроено", value=str(len(target_channels)))
+    embed.set_footer(text="kerlev hub on top • Только администраторы")
+    await ctx.send(embed=embed)
+
+@test.error
+async def test_error(ctx, error):
+    if isinstance(error, commands.CheckFailure):
+        embed = discord.Embed(
+            title="❌ Доступ запрещен",
+            description="Эта команда доступна только для **администраторов сервера**.",
+            color=discord.Color.red()
+        )
+        embed.set_footer(text="kerlev hub on top • Только администраторы")
+        await ctx.send(embed=embed)
+
+def generate_earnings(pet_name):
+    """Генерирует earnings с учетом ограничений"""
+    if "Reinito Sleighito" in pet_name:
+        # МИНИМУМ 400M, МАКСИМУМ 4B (4000M)
+        return round(random.uniform(400, 4000), 1)
+    elif "Chimnino" in pet_name:
+        # МАКСИМУМ 150M
+        return round(random.uniform(80, 150), 1)
+    elif "Los 25" in pet_name:
+        # МАКСИМУМ 175M
+        return round(random.uniform(100, 175), 1)
+    elif "Los" in pet_name:
+        # Все Los (кроме 25)
+        return round(random.uniform(100, 400), 1)
+    else:
+        # Обычные питомцы
+        return round(random.uniform(100, 500), 1)
+
+def create_highlight_embed(pet_name, earnings):
+    """Создает embed для highlight"""
+    # Определяем цвет и форматирование
+    if earnings >= 1000:  # 1B и больше
+        color = discord.Color.gold()
+        formatted_earnings = f"${earnings/1000:.1f}B/s"
+    elif earnings >= 400:  # Высокие earnings
+        color = discord.Color.green()
+        formatted_earnings = f"${earnings}M/s"
+    elif earnings >= 200:
+        color = discord.Color.blue()
+        formatted_earnings = f"${earnings}M/s"
+    else:
+        color = discord.Color.purple()
+        formatted_earnings = f"${earnings}M/s"
+    
+    # Особое оформление для Reinito Sleighito
+    if "Reinito Sleighito" in pet_name and earnings >= 1000:
+        title = f"🚀 **ULTRA Highlights** 🚀"
+    else:
+        title = "🌟 Highlights 🌟"
+    
+    embed = discord.Embed(
+        title=title,
+        color=color,
+        timestamp=datetime.now()
+    )
+    embed.add_field(name="**Pet Name:**", value=f"```{pet_name}```", inline=False)
+    embed.add_field(name="**Making:**", value=f"```{formatted_earnings}```", inline=False)
+    
+    # Особые отметки для ограниченных питомцев
+    if "Reinito Sleighito" in pet_name:
+        embed.set_footer(text="🔥 MIN 400M | MAX 4B • kerlev hub on top")
+    elif "Chimnino" in pet_name:
+        embed.set_footer(text="⚠️ MAX 150M • kerlev hub on top")
+    elif "Los 25" in pet_name:
+        embed.set_footer(text="⚠️ MAX 175M • kerlev hub on top")
+    else:
+        embed.set_footer(text="kerlev hub on top")
+    
+    return embed
+
+@bot.command()
+@is_admin()
+async def petslist(ctx):
+    """Список всех питомцев с ограничениями (ТОЛЬКО АДМИН)"""
+    pets_with_limits = []
+    for pet in pets:
+        if "Reinito Sleighito" in pet:
+            pets_with_limits.append(f"• **{pet}** - MIN 400M | MAX 4B")
+        elif "Chimnino" in pet:
+            pets_with_limits.append(f"• **{pet}** - MAX 150M")
+        elif "Los 25" in pet:
+            pets_with_limits.append(f"• **{pet}** - MAX 175M")
+        elif "Los" in pet:
+            pets_with_limits.append(f"• **{pet}** - MAX 400M")
+        else:
+            pets_with_limits.append(f"• {pet}")
+    
+    # Разбиваем на части если много
+    for i in range(0, len(pets_with_limits), 15):
+        chunk = pets_with_limits[i:i + 15]
+        embed = discord.Embed(
+            title="📋 Список питомцев с ограничениями",
+            description="\n".join(chunk),
+            color=discord.Color.blue()
+        )
+        embed.set_footer(text=f"kerlev hub on top • Всего: {len(pets)} питомцев • Страница {i//15 + 1}")
+        await ctx.send(embed=embed)
+
+@petslist.error
+async def petslist_error(ctx, error):
+    if isinstance(error, commands.CheckFailure):
+        embed = discord.Embed(
+            title="❌ Доступ запрещен",
+            description="Эта команда доступна только для **администраторов сервера**.",
+            color=discord.Color.red()
+        )
+        embed.set_footer(text="kerlev hub on top • Только администраторы")
+        await ctx.send(embed=embed)
+
+# Обработка ошибки когда пользователь пытается использовать команду
+@bot.event
+async def on_command_error(ctx, error):
+    if isinstance(error, commands.CommandNotFound):
+        embed = discord.Embed(
+            title="❌ Команда не найдена",
+            description="Используйте `!helpme` для списка команд (только для администраторов)",
+            color=discord.Color.red()
+        )
+        embed.set_footer(text="kerlev hub on top • Только администраторы")
+        await ctx.send(embed=embed)
+    elif isinstance(error, commands.CheckFailure):
+        embed = discord.Embed(
+            title="❌ Доступ запрещен",
+            description="**Все команды этого бота доступны только для администраторов сервера.**",
+            color=discord.Color.red()
+        )
+        embed.set_footer(text="kerlev hub on top • Только администраторы")
+        await ctx.send(embed=embed)
+    else:
+        print(f"Ошибка команды: {error}")
+
+# Запуск бота
+print("=" * 50)
+print("🚀 Discord Highlights Bot")
+print("=" * 50)
+print("Статус: kerlev hub on top")
+print("Интервалы: 2-5 секунд (рандомно)")
+print("Ограничения:")
+print("• Chimnino: max 150M")
+print("• Los 25: max 175M")
+print("• Reinito Sleighito: min 400M, max 4B")
+print("=" * 50)
+print("ВСЕ КОМАНДЫ ТОЛЬКО ДЛЯ АДМИНИСТРАТОРОВ!")
+print("=" * 50)
+
+bot.run(TOKEN)
